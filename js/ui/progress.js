@@ -683,7 +683,7 @@ function renderCheckinSection({
 
       const settings = await getSetting();
       const newOverride = (settings?.calorieOverride ?? 0) - previousKcalChange + result.kcalChange;
-      await putSetting({ ...settings, calorieOverride: newOverride });
+      await putSetting({ ...(settings || {}), calorieOverride: newOverride });
 
       checkinWizardState = null;
       await rerender();

@@ -46,7 +46,13 @@ export function recommendNextSession(exercise, history) {
   if (!history || history.length === 0) return { type: 'noHistory' };
 
   const last = getLastPerformance(history);
-  const workingSets = (last.sets || []).filter((set) => set.isWarmup === false);
+  // `!set.isWarmup` (not the stricter `=== false`) so a set missing the
+  // field entirely — e.g. a hand-edited or partially-malformed imported
+  // backup; js/db.js's validateBackupShape only checks top-level shape, not
+  // individual set fields — is still counted as a working set rather than
+  // silently dropped. Matches the same filter's existing convention in
+  // js/ui/progress.js's buildWeeklyLiftStats.
+  const workingSets = (last.sets || []).filter((set) => !set.isWarmup);
   // A session with zero working sets (every logged set marked warm-up) has
   // no performance to compare against — Math.max on an empty array would
   // yield -Infinity and corrupt both branches below.

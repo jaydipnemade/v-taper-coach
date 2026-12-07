@@ -416,6 +416,7 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
     weightInput.inputMode = 'decimal';
     weightInput.className = 'set-input weight-input';
     weightInput.placeholder = 'kg';
+    weightInput.min = '0';
     weightInput.setAttribute('aria-label', `Set ${index + 1} weight (kg)`);
     if (existing) weightInput.value = String(existing.weight);
 
@@ -449,6 +450,7 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
   repsInput.type = 'number';
   repsInput.className = 'set-input reps-input';
   repsInput.placeholder = 'reps';
+  repsInput.min = '0';
   repsInput.setAttribute('aria-label', `Set ${index + 1} reps`);
   if (existing) repsInput.value = String(existing.reps);
   row.appendChild(repsInput);
@@ -457,6 +459,7 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
   rirInput.type = 'number';
   rirInput.className = 'set-input rir-input';
   rirInput.placeholder = 'RIR';
+  rirInput.min = '0';
   rirInput.setAttribute('aria-label', `Set ${index + 1} RIR`);
   if (existing) rirInput.value = String(existing.rir);
   row.appendChild(rirInput);
@@ -477,7 +480,14 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
     const weight = isBodyweight ? null : parseFloat(weightInput.value);
     const reps = parseFloat(repsInput.value);
     const rir = rirInput.value === '' ? 0 : parseFloat(rirInput.value);
-    if (!Number.isFinite(reps) || (!isBodyweight && !Number.isFinite(weight))) return;
+    // Reject negatives too, not just non-numbers — the `min="0"` attributes
+    // above are only a UI hint (a pasted or scripted value bypasses them),
+    // and a negative reps/rir would otherwise get written straight into
+    // exercise history and corrupt js/progression.js's recommendation math.
+    const repsValid = Number.isFinite(reps) && reps >= 0;
+    const weightValid = isBodyweight || (Number.isFinite(weight) && weight >= 0);
+    const rirValid = Number.isFinite(rir) && rir >= 0;
+    if (!repsValid || !weightValid || !rirValid) return;
 
     const setEntry = {
       weight,
