@@ -300,10 +300,15 @@ function roundToHalf(value) {
   return Math.round(value * 2) / 2;
 }
 
-/** Renders one logged set as e.g. "40kg × 8 @ RIR 1 (warm-up)". */
+/**
+ * Renders one logged set as e.g. "40kg × 8 @ RIR 1 (warm-up)", or, for a
+ * bodyweight/rep-only exercise (no `weight` recorded at all), "8 reps @ RIR
+ * 1 (warm-up)" instead of a meaningless "nullkg ×".
+ */
 function formatSetSummary(set) {
   if (!set) return '—';
   const warmupTag = set.isWarmup ? ' (warm-up)' : '';
+  if (set.weight == null) return `${set.reps} reps @ RIR ${set.rir}${warmupTag}`;
   return `${set.weight}kg × ${set.reps} @ RIR ${set.rir}${warmupTag}`;
 }
 
@@ -379,6 +384,13 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
   row.className = 'set-row';
 
   const existing = exState.sets[index];
+  // Bodyweight/isometric/timed exercises (e.g. dead bug, plank, stomach
+  // vacuum, incline treadmill walk — see INCREMENT_BY_TYPE in
+  // js/data/plan.js) have no external load to log at all: showing a kg
+  // input for these was forcing a meaningless weight entry, and (see the
+  // log-set handler below) blocking the set from saving entirely if it was
+  // left blank.
+  const isBodyweight = exercise.incrementType === 'bodyweight';
 
   const badge = document.createElement('span');
   badge.className = `set-badge ${existing ? 'is-done' : 'is-pending'}`;
@@ -396,39 +408,42 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
   lastEl.textContent = `Last time: ${formatSetSummary(last?.sets?.[index])}`;
   row.appendChild(lastEl);
 
-  const weightInput = document.createElement('input');
-  weightInput.type = 'number';
-  weightInput.step = '2.5';
-  weightInput.inputMode = 'decimal';
-  weightInput.className = 'set-input weight-input';
-  weightInput.placeholder = 'kg';
-  weightInput.setAttribute('aria-label', `Set ${index + 1} weight (kg)`);
-  if (existing) weightInput.value = String(existing.weight);
+  let weightInput = null;
+  if (!isBodyweight) {
+    weightInput = document.createElement('input');
+    weightInput.type = 'number';
+    weightInput.step = '2.5';
+    weightInput.inputMode = 'decimal';
+    weightInput.className = 'set-input weight-input';
+    weightInput.placeholder = 'kg';
+    weightInput.setAttribute('aria-label', `Set ${index + 1} weight (kg)`);
+    if (existing) weightInput.value = String(existing.weight);
 
-  const minusBtn = document.createElement('button');
-  minusBtn.type = 'button';
-  minusBtn.className = 'weight-btn';
-  minusBtn.textContent = '−2.5';
-  minusBtn.setAttribute('aria-label', `Decrease set ${index + 1} weight by 2.5kg`);
-  minusBtn.addEventListener('click', () => {
-    const current = parseFloat(weightInput.value) || 0;
-    weightInput.value = String(Math.max(0, roundToHalf(current - 2.5)));
-  });
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button';
+    minusBtn.className = 'weight-btn';
+    minusBtn.textContent = '−2.5';
+    minusBtn.setAttribute('aria-label', `Decrease set ${index + 1} weight by 2.5kg`);
+    minusBtn.addEventListener('click', () => {
+      const current = parseFloat(weightInput.value) || 0;
+      weightInput.value = String(Math.max(0, roundToHalf(current - 2.5)));
+    });
 
-  const plusBtn = document.createElement('button');
-  plusBtn.type = 'button';
-  plusBtn.className = 'weight-btn';
-  plusBtn.textContent = '+2.5';
-  plusBtn.setAttribute('aria-label', `Increase set ${index + 1} weight by 2.5kg`);
-  plusBtn.addEventListener('click', () => {
-    const current = parseFloat(weightInput.value) || 0;
-    weightInput.value = String(roundToHalf(current + 2.5));
-  });
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button';
+    plusBtn.className = 'weight-btn';
+    plusBtn.textContent = '+2.5';
+    plusBtn.setAttribute('aria-label', `Increase set ${index + 1} weight by 2.5kg`);
+    plusBtn.addEventListener('click', () => {
+      const current = parseFloat(weightInput.value) || 0;
+      weightInput.value = String(roundToHalf(current + 2.5));
+    });
 
-  const weightControl = document.createElement('div');
-  weightControl.className = 'weight-control';
-  weightControl.append(minusBtn, weightInput, plusBtn);
-  row.appendChild(weightControl);
+    const weightControl = document.createElement('div');
+    weightControl.className = 'weight-control';
+    weightControl.append(minusBtn, weightInput, plusBtn);
+    row.appendChild(weightControl);
+  }
 
   const repsInput = document.createElement('input');
   repsInput.type = 'number';
@@ -459,10 +474,10 @@ function renderSetRow(index, exercise, phaseInfo, sessionCtx, last, exState, det
   logBtn.className = 'log-set-btn';
   logBtn.textContent = existing ? 'Update set' : 'Log set';
   logBtn.addEventListener('click', async () => {
-    const weight = parseFloat(weightInput.value);
+    const weight = isBodyweight ? null : parseFloat(weightInput.value);
     const reps = parseFloat(repsInput.value);
     const rir = rirInput.value === '' ? 0 : parseFloat(rirInput.value);
-    if (!Number.isFinite(weight) || !Number.isFinite(reps)) return;
+    if (!Number.isFinite(reps) || (!isBodyweight && !Number.isFinite(weight))) return;
 
     const setEntry = {
       weight,
